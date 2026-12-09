@@ -18,6 +18,7 @@ import {
   WorkerChannelFileMeta,
   WorkerReconciliationResult,
   workerClearFiles,
+  workerExportFilteredRezo,
   workerExportReconciledSqs,
   workerGetAvailableMonths,
   workerParseChannelFile,
@@ -234,6 +235,43 @@ export default function App() {
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setIsProcessing(false);
+      setProgressMsg('');
+    }
+  }
+
+  async function handleExportFilteredRezo() {
+    if (!result || !rezoReady) return;
+    setIsProcessing(true);
+    setProgressMsg('Preparing Rezo Excel (selected Sample Month only)...');
+    try {
+      const rezoIds: Record<string, string> = {};
+      for (const ch of activeChannels) {
+        rezoIds[ch] = rezoChannelFiles[ch]!.id;
+      }
+      const bytes = await workerExportFilteredRezo(
+        {
+          mode: 'separate',
+          rezoIds,
+          rezoMonthCol,
+          selectedMonths: availableMonths.length > 0 ? selectedMonths : undefined,
+          activeChannels,
+        },
+        (msg) => setProgressMsg(msg)
+      );
+      const blob = new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const baseName = result.rezoFileName.replace(/\.(xlsx|xlsm|xls|csv)$/i, '');
+      a.href = url;
+      a.download = `${baseName}_Filtered.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rezo export failed.');
     } finally {
       setIsProcessing(false);
       setProgressMsg('');
@@ -671,6 +709,15 @@ export default function App() {
               >
                 <Download size={16} />
                 Reconciled SQS (.xlsx)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isProcessing}
+                onClick={handleExportFilteredRezo}
+              >
+                <Download size={16} />
+                Rezo Filtered (.xlsx)
               </button>
             </>
           )}

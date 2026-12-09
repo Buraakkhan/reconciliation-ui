@@ -630,6 +630,67 @@ self.onmessage = (e: MessageEvent) => {
       self.postMessage({ reqId, type: 'result', data: bytes }, { transfer: [bytes] } as unknown as WindowPostMessageOptions);
       return;
     }
+
+    if (msg.type === 'exportFilteredRezo') {
+      const {
+        mode,
+        rezoIds,
+        rezoMonthCol,
+        selectedMonths,
+        activeChannels,
+      } = msg;
+
+      const targetChannels: ChannelName[] =
+        activeChannels && activeChannels.length > 0 ? activeChannels : [...CHANNELS];
+      const selectedMonthSet =
+        selectedMonths !== undefined ? new Set<string>(selectedMonths) : null;
+
+      const outWb = XLSX.utils.book_new();
+
+      for (const ch of targetChannels) {
+        self.postMessage({
+          reqId,
+          type: 'progress',
+          message: `Exporting ${ch} Rezo sheet...`,
+        });
+
+        const wsR = resolveSheet(mode, rezoIds, ch);
+        if (!wsR) continue;
+
+        const dimR = getSheetDimensionsFast(wsR);
+        const rezoHeaders = getRowHeaders(wsR, dimR.lastCol);
+        const rezoMonthColName = rezoMonthCol || detectSampleMonthColumn(rezoHeaders);
+        const rezoMonthColIdx = rezoMonthColName ? rezoHeaders.indexOf(rezoMonthColName) : -1;
+
+        const outWs: XLSX.WorkSheet = {};
+        let outRowIdx = 0;
+
+        for (let r = 0; r < dimR.lastRow; r++) {
+          if (r >= 1 && selectedMonthSet && rezoMonthColIdx >= 0) {
+            const monthVal = getCellDisplay(wsR, r, rezoMonthColIdx) || '(Blank)';
+            if (!selectedMonthSet.has(monthVal)) continue;
+          }
+
+          for (let c = 0; c < dimR.lastCol; c++) {
+            const cell = wsR[XLSX.utils.encode_cell({ r, c })];
+            if (cell) {
+              outWs[XLSX.utils.encode_cell({ r: outRowIdx, c })] = { ...cell };
+            }
+          }
+          outRowIdx += 1;
+        }
+
+        outWs['!ref'] = XLSX.utils.encode_range({
+          s: { r: 0, c: 0 },
+          e: { r: Math.max(0, outRowIdx - 1), c: Math.max(0, dimR.lastCol - 1) },
+        });
+        XLSX.utils.book_append_sheet(outWb, outWs, ch);
+      }
+
+      const bytes = XLSX.write(outWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      self.postMessage({ reqId, type: 'result', data: bytes }, { transfer: [bytes] } as unknown as WindowPostMessageOptions);
+      return;
+    }
   } catch (err) {
     self.postMessage({
       reqId,

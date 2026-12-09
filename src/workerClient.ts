@@ -173,3 +173,20 @@ export function workerExportReconciledSqs(
     onProgress
   );
 }
+
+export function workerExportFilteredRezo(
+  params: {
+    mode: 'separate' | 'combined';
+    rezoIds: Record<string, string>;
+    rezoMonthCol: string;
+    selectedMonths?: string[];
+    activeChannels: ChannelName[];
+  },
+  onProgress?: (msg: string) => void
+): Promise<ArrayBuffer> {
+  return callWorker<ArrayBuffer>(
+    { type: 'exportFilteredRezo', ...params },
+    undefined,
+    onProgress
+  );
+}
