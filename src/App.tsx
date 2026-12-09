@@ -390,6 +390,10 @@ export default function App() {
                 ? 'autovynremarks date & Re-Open column validation (Not sent to Rezo, Pending with Rezo, Open / In Progress, Re-Open)'
                 : 'YesterdayUPdatedPsfLead vs report-Sales_Data (U:W comparison & Reconciled Lead)'}
             </p>
+            <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#16a34a' }} />
+              <span>Last Production Build: <strong>{__BUILD_TIME__}</strong></span>
+            </div>
           </div>
         </div>
         <div className="topbar-actions">
