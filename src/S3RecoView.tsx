@@ -35,7 +35,7 @@ export default function S3RecoView() {
 
   const [fileData, setFileData] = useState<ParsedS3File | null>(null);
   const [referenceDate, setReferenceDate] = useState<string>(() => getTodayIso());
-  const [dateColumn, setDateColumn] = useState<string>('created_on');
+  const [dateColumn, setDateColumn] = useState<string>('date_of_resolution');
   const [result, setResult] = useState<S3RecoResult | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [loadingText, setLoadingText] = useState<string | null>(null);
@@ -48,8 +48,8 @@ export default function S3RecoView() {
   const cutoffPreview = useMemo(() => subtractDaysIso(referenceDate, 7), [referenceDate]);
 
   const dateColumnOptions = useMemo(() => {
-    if (!fileData) return ['created_on'];
-    const preferred = ['created_on', 'concern_date', 'concerndate', 'created_date', 'date'];
+    if (!fileData) return ['date_of_resolution'];
+    const preferred = ['date_of_resolution', 'created_on', 'concern_date', 'concerndate', 'created_date', 'date'];
     const matching = fileData.headers.filter(
       (h) =>
         preferred.includes(h.toLowerCase()) ||
@@ -70,11 +70,11 @@ export default function S3RecoView() {
       setFileData(parsed);
 
       const defaultCol =
+        parsed.headers.find((h) => h.toLowerCase() === 'date_of_resolution') ??
         parsed.headers.find((h) => h.toLowerCase() === 'created_on') ??
-        parsed.headers.find((h) => h.toLowerCase().includes('created')) ??
         parsed.headers.find((h) => h.toLowerCase().includes('date')) ??
         parsed.headers[0] ??
-        'created_on';
+        'date_of_resolution';
       setDateColumn(defaultCol);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'File parse karne mein error aaya.');

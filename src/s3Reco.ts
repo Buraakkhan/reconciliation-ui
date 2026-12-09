@@ -181,7 +181,7 @@ export function parseS3File(fileName: string, buffer: ArrayBuffer): ParsedS3File
 export function runS3Reco(
   file: ParsedS3File,
   referenceDate: string,
-  dateColumnName = 'created_on'
+  dateColumnName = 'date_of_resolution'
 ): S3RecoResult {
   const ws = file.workbook.Sheets[file.workbook.SheetNames[0]];
   if (!ws) throw new Error('Worksheet nahi mili.');
