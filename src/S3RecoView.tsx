@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Calendar,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -34,8 +33,6 @@ export default function S3RecoView() {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const [fileData, setFileData] = useState<ParsedS3File | null>(null);
-  const [referenceDate, setReferenceDate] = useState<string>(() => getTodayIso());
-  const [dateColumn, setDateColumn] = useState<string>('date_of_resolution');
   const [result, setResult] = useState<S3RecoResult | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [loadingText, setLoadingText] = useState<string | null>(null);
@@ -45,19 +42,7 @@ export default function S3RecoView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
 
-  const cutoffPreview = useMemo(() => subtractDaysIso(referenceDate, 7), [referenceDate]);
-
-  const dateColumnOptions = useMemo(() => {
-    if (!fileData) return ['date_of_resolution'];
-    const preferred = ['date_of_resolution', 'created_on', 'concern_date', 'concerndate', 'created_date', 'date'];
-    const matching = fileData.headers.filter(
-      (h) =>
-        preferred.includes(h.toLowerCase()) ||
-        h.toLowerCase().includes('date') ||
-        h.toLowerCase().includes('created')
-    );
-    return matching.length > 0 ? matching : fileData.headers;
-  }, [fileData]);
+  const cutoffPreview = useMemo(() => subtractDaysIso(getTodayIso(), 7), []);
 
   const handleFile = async (file: File) => {
     setError(null);
@@ -68,14 +53,6 @@ export default function S3RecoView() {
       await new Promise((r) => setTimeout(r, 20));
       const parsed = parseS3File(file.name, buffer);
       setFileData(parsed);
-
-      const defaultCol =
-        parsed.headers.find((h) => h.toLowerCase() === 'date_of_resolution') ??
-        parsed.headers.find((h) => h.toLowerCase() === 'created_on') ??
-        parsed.headers.find((h) => h.toLowerCase().includes('date')) ??
-        parsed.headers[0] ??
-        'date_of_resolution';
-      setDateColumn(defaultCol);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'File parse karne mein error aaya.');
       setFileData(null);
@@ -90,7 +67,7 @@ export default function S3RecoView() {
     setLoadingText('S3 Reco rules check ho rahe hain...');
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const recoResult = runS3Reco(fileData, referenceDate, dateColumn);
+      const recoResult = runS3Reco(fileData, getTodayIso(), 'date_of_resolution');
       setResult(recoResult);
       setIssueFilter('all');
       setSearchQuery('');
@@ -202,52 +179,7 @@ export default function S3RecoView() {
         </div>
       </div>
 
-      <div className="config-bar">
-        <div className="config-group">
-          <div className="field">
-            <label htmlFor="s3-ref-date">
-              <Calendar size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-              Reference Date (Current Date)
-            </label>
-            <input
-              id="s3-ref-date"
-              type="date"
-              className="input"
-              value={referenceDate}
-              onChange={(e) => setReferenceDate(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="s3-cutoff-preview">Cutoff Date (Current - 7 Days)</label>
-            <input
-              id="s3-cutoff-preview"
-              type="text"
-              className="input mono"
-              value={cutoffPreview}
-              readOnly
-              style={{ width: 135, background: '#f8fafc', color: '#475569' }}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="s3-date-col">Date Column</label>
-            <select
-              id="s3-date-col"
-              className="select"
-              value={dateColumn}
-              onChange={(e) => setDateColumn(e.target.value)}
-              disabled={!fileData}
-            >
-              {dateColumnOptions.map((col) => (
-                <option key={col} value={col}>
-                  {col}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
+      <div className="config-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="config-group">
           {fileData && (
             <button type="button" className="btn btn-ghost" onClick={handleReset}>
