@@ -161,7 +161,7 @@ export function parseSingleChannelFile(
   fileName: string,
   buffer: ArrayBuffer
 ): ParsedChannelFile {
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = XLSX.read(buffer, { type: 'array', cellNF: true });
   const ws = workbook.Sheets[channel] ?? workbook.Sheets[workbook.SheetNames[0]];
   if (!ws) {
     throw new Error(`${fileName} mein koi worksheet nahi mili.`);
@@ -222,7 +222,7 @@ export function buildWorkbookInfoFromChannels(
 }
 
 export function parseExcelFile(fileName: string, buffer: ArrayBuffer): ParsedWorkbookInfo {
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = XLSX.read(buffer, { type: 'array', cellNF: true });
   const missingChannels: string[] = [];
   const headersByChannel = {} as Record<ChannelName, string[]>;
   const rowCountsByChannel = {} as Record<ChannelName, number>;

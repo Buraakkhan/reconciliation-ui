@@ -83,7 +83,7 @@ function makeCell(val: string | number | boolean): XLSX.CellObject {
 }
 
 export function parse10AmFile(fileName: string, buffer: ArrayBuffer): Parsed10AmFile {
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = XLSX.read(buffer, { type: 'array', cellNF: true });
   const ws = workbook.Sheets[workbook.SheetNames[0]];
   if (!ws) {
     throw new Error(`${fileName} mein koi worksheet nahi mili.`);

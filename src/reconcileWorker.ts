@@ -134,7 +134,7 @@ self.onmessage = (e: MessageEvent) => {
         fileName: string;
         buffer: ArrayBuffer;
       };
-      const wb = XLSX.read(buffer, { type: 'array' });
+      const wb = XLSX.read(buffer, { type: 'array', cellNF: true });
       const ws = wb.Sheets[channel] ?? wb.Sheets[wb.SheetNames[0]];
       if (!ws) throw new Error(`${fileName} mein koi worksheet nahi mili.`);
 
@@ -164,7 +164,7 @@ self.onmessage = (e: MessageEvent) => {
         fileName: string;
         buffer: ArrayBuffer;
       };
-      const wb = XLSX.read(buffer, { type: 'array' });
+      const wb = XLSX.read(buffer, { type: 'array', cellNF: true });
       combinedWorkbooks.set(id, wb);
 
       const missingChannels: string[] = [];

@@ -116,7 +116,7 @@ function makeCell(val: string | number | boolean): XLSX.CellObject {
 }
 
 export function parseDailyFile(fileName: string, buffer: ArrayBuffer): ParsedDailyFile {
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = XLSX.read(buffer, { type: 'array', cellNF: true });
   const firstSheetName = workbook.SheetNames[0];
   const ws = firstSheetName ? workbook.Sheets[firstSheetName] : undefined;
   const lastRow = ws ? getLastRowInColB(ws) : 0;

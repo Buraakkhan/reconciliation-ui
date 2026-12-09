@@ -160,7 +160,7 @@ export function getTodayIso(): string {
 }
 
 export function parseS3File(fileName: string, buffer: ArrayBuffer): ParsedS3File {
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = XLSX.read(buffer, { type: 'array', cellNF: true });
   const ws = workbook.Sheets[workbook.SheetNames[0]];
   if (!ws) {
     throw new Error(`${fileName} mein koi worksheet nahi mili.`);
