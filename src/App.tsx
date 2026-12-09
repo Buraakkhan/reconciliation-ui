@@ -26,8 +26,9 @@ import {
 import DailyPsfNpsView from './DailyPsfNpsView';
 import Daily10AmView from './Daily10AmView';
 import Daily8PmView from './Daily8PmView';
+import S3RecoView from './S3RecoView';
 
-type ActiveMenu = 'sqs_rezo' | 'daily_psf_nps' | 'daily_10am' | 'daily_8pm';
+type ActiveMenu = 'sqs_rezo' | 'daily_psf_nps' | 'daily_10am' | 'daily_8pm' | 's3_reco';
 
 export default function App() {
   const [activeMenu, setActiveMenu] = useState<ActiveMenu>('daily_8pm');
@@ -374,6 +375,8 @@ export default function App() {
                 ? 'Daily 2 PM Reco'
                 : activeMenu === 'daily_10am'
                 ? 'Daily 10 Am Reco'
+                : activeMenu === 's3_reco'
+                ? 'S3 Reco'
                 : 'Daily 8 PM Reco'}
             </h1>
             <p>
@@ -383,6 +386,8 @@ export default function App() {
                 ? 'Remark counts & FALSE cases from PsfKaraBlasterFinalTable vs YesterdayUPdatedPsfLead'
                 : activeMenu === 'daily_10am'
                 ? 'TodayPSFLeadTable, DuplicateVinMobileReport & PsfKaraBlasterTable 3-sheet reco'
+                : activeMenu === 's3_reco'
+                ? 'autovynremarks date & Re-Open column validation (Not sent to Rezo, Pending with Rezo, Open / In Progress, Re-Open)'
                 : 'YesterdayUPdatedPsfLead vs report-Sales_Data (U:W comparison & Reconciled Lead)'}
             </p>
           </div>
@@ -425,6 +430,15 @@ export default function App() {
             >
               4. Daily 2 PM Reco
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMenu === 's3_reco'}
+              className={`tab-btn ${activeMenu === 's3_reco' ? 'active' : ''}`}
+              onClick={() => setActiveMenu('s3_reco')}
+            >
+              5. S3 Reco
+            </button>
           </div>
           {activeMenu === 'sqs_rezo' && (sqsReady || rezoReady) && (
             <button type="button" className="btn btn-ghost" onClick={handleReset}>
@@ -441,6 +455,8 @@ export default function App() {
         <Daily10AmView />
       ) : activeMenu === 'daily_8pm' ? (
         <Daily8PmView />
+      ) : activeMenu === 's3_reco' ? (
+        <S3RecoView />
       ) : (
         <>
 
