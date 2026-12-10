@@ -261,14 +261,14 @@ export function runS3Reco(
       if (!parsedIso) {
         failReason = `${dateColumnName} date missing/invalid`;
       } else if (parsedIso > cutoffDate) {
-        failReason = `Date ${parsedIso} > cutoff ${cutoffDate} (Current - 7 tak ya pehle honi chahiye)`;
+        failReason = `${dateColumnName} ${parsedIso} > cutoff ${cutoffDate} (Current - 7 tak ya pehle honi chahiye)`;
       }
       if (failReason) notSentFailed += 1;
     } else if (statusNorm === 'pending with rezo') {
       if (!parsedIso) {
         failReason = `${dateColumnName} date missing/invalid`;
       } else if (parsedIso <= cutoffDate) {
-        failReason = `Date ${parsedIso} <= cutoff ${cutoffDate} (Current - 7 se aage ki date honi chahiye)`;
+        failReason = `${dateColumnName} ${parsedIso} <= cutoff ${cutoffDate} (Current - 7 se aage ki date honi chahiye)`;
       }
       if (failReason) pendingFailed += 1;
     } else if (statusNorm === 'open' || statusNorm === 'in progress') {

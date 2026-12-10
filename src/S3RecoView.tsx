@@ -226,9 +226,9 @@ export default function S3RecoView() {
           <div className="empty-state">
             <h3>S3 Reco Validation Rules</h3>
             <p style={{ maxWidth: 680, margin: '8px auto 0', lineHeight: 1.6 }}>
-              1. <strong>Not sent to Rezo</strong>: Date &le; <code>{cutoffPreview}</code> (Current Date - 7 tak aur usse pehle ki date).
+              1. <strong>Not sent to Rezo</strong>: <code>date_of_resolution</code> &le; <code>{cutoffPreview}</code> (Current Date - 7 tak aur usse pehle ki date).
               <br />
-              2. <strong>Pending with Rezo</strong>: Date &gt; <code>{cutoffPreview}</code> (Current Date - 7 se aage ki date).
+              2. <strong>Pending with Rezo</strong>: <code>date_of_resolution</code> &gt; <code>{cutoffPreview}</code> (Current Date - 7 se aage ki date).
               <br />
               3. <strong>Open</strong> &amp; <strong>In Progress</strong>: <code>reopencount</code>, <code>iteration</code>, <code>resolved</code>, <code>date_of_resolution</code> sab null/blank hone chahiye.
               <br />
