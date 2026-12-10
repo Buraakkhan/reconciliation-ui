@@ -258,5 +258,9 @@ export function runDaily10AmReco(
 }
 
 export function download10AmRecoWorkbook(result: Daily10AmResult): void {
-  XLSX.writeFile(result.resultWorkbook, 'Daily_10AM_Reco_Result.xlsx');
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  XLSX.writeFile(result.resultWorkbook, `Daily_10AM_Reco_Result_${dd}-${mm}-${yyyy}.xlsx`);
 }
