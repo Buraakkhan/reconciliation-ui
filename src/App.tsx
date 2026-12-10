@@ -31,6 +31,14 @@ import S3RecoView from './S3RecoView';
 
 type ActiveMenu = 'sqs_rezo' | 'daily_psf_nps' | 'daily_10am' | 'daily_8pm' | 's3_reco';
 
+function getTodayDateStamp(): string {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
 export default function App() {
   const [activeMenu, setActiveMenu] = useState<ActiveMenu>('daily_8pm');
 
@@ -230,7 +238,7 @@ export default function App() {
       const a = document.createElement('a');
       const baseName = result.sqsFileName.replace(/\.(xlsx|xlsm|xls|csv)$/i, '');
       a.href = url;
-      a.download = `${baseName}_Reconciled.xlsx`;
+      a.download = `${baseName}_Reconciled_${getTodayDateStamp()}.xlsx`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
@@ -267,7 +275,7 @@ export default function App() {
       const a = document.createElement('a');
       const baseName = result.rezoFileName.replace(/\.(xlsx|xlsm|xls|csv)$/i, '');
       a.href = url;
-      a.download = `${baseName}_Filtered.xlsx`;
+      a.download = `${baseName}_Filtered_${getTodayDateStamp()}.xlsx`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
@@ -329,7 +337,7 @@ export default function App() {
       }
     }
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthRows), 'Sample Month Wise');
-    XLSX.writeFile(wb, 'SQS_vs_Rezo_Summary_Report.xlsx');
+    XLSX.writeFile(wb, `SQS_vs_Rezo_Summary_Report_${getTodayDateStamp()}.xlsx`);
   }
 
   function handleToggleMonth(month: string) {
