@@ -62,13 +62,20 @@ function fixBadNpsVal(
   val: string | number | boolean,
   displayText = ''
 ): string | number | boolean {
+  if (typeof val === 'number') {
+    const intPart = Math.floor(val);
+    if (intPart === 46241 || intPart === 37080) return 7;
+  }
   const s = String(val).trim();
   const d = displayText.trim();
+  const num = Number(s);
+  if (s !== '' && !Number.isNaN(num)) {
+    const intPart = Math.floor(num);
+    if (intPart === 46241 || intPart === 37080) return 7;
+  }
   if (
-    s === '46241' ||
-    s === '37080' ||
-    /^0?7[-\s]?aug/i.test(s) ||
-    /^0?7[-\s]?aug/i.test(d)
+    /^(0?7[-\s/]?aug|aug[-\s/]?0?7)/i.test(s) ||
+    /^(0?7[-\s/]?aug|aug[-\s/]?0?7)/i.test(d)
   ) {
     return 7;
   }

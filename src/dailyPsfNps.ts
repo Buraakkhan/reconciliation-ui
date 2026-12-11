@@ -85,8 +85,17 @@ function isOk(v: string | number | boolean | null | undefined): boolean {
 }
 
 function fix7(v: string | number | boolean): string | number | boolean {
+  if (typeof v === 'number') {
+    const intPart = Math.floor(v);
+    if (intPart === 46241 || intPart === 37080) return 7;
+  }
   const s = String(v).trim();
-  if (s === '46241' || s === '37080' || /^0?7[-\s]?aug/i.test(s)) return 7;
+  const num = Number(s);
+  if (s !== '' && !Number.isNaN(num)) {
+    const intPart = Math.floor(num);
+    if (intPart === 46241 || intPart === 37080) return 7;
+  }
+  if (/^(0?7[-\s/]?aug|aug[-\s/]?0?7)/i.test(s)) return 7;
   return v;
 }
 
