@@ -28,8 +28,9 @@ import DailyPsfNpsView from './DailyPsfNpsView';
 import Daily10AmView from './Daily10AmView';
 import Daily8PmView from './Daily8PmView';
 import S3RecoView from './S3RecoView';
+import CxmsRezoView from './CxmsRezoView';
 
-type ActiveMenu = 'sqs_rezo' | 'daily_psf_nps' | 'daily_10am' | 'daily_8pm' | 's3_reco';
+type ActiveMenu = 'sqs_rezo' | 'daily_psf_nps' | 'daily_10am' | 'daily_8pm' | 's3_reco' | 'cxms_rezo';
 
 function getTodayDateStamp(): string {
   const now = new Date();
@@ -423,6 +424,8 @@ export default function App() {
                 ? 'Daily 10 Am Reco'
                 : activeMenu === 's3_reco'
                 ? 'S3 Reco'
+                : activeMenu === 'cxms_rezo'
+                ? 'CXMS vs Rezo'
                 : 'Daily 8 PM Reco'}
             </h1>
             <p>
@@ -434,6 +437,8 @@ export default function App() {
                 ? 'TodayPSFLeadTable, DuplicateVinMobileReport & PsfKaraBlasterTable 3-sheet reco'
                 : activeMenu === 's3_reco'
                 ? 'autovynremarks date & Re-Open column validation (Not sent to Rezo, Pending with Rezo, Open / In Progress, Re-Open)'
+                : activeMenu === 'cxms_rezo'
+                ? 'CXMS vs Rezo full comparison (PSF, NPS, Rating Sources, Duplicates & Main reco export)'
                 : 'YesterdayUPdatedPsfLead vs report-Sales_Data (U:W comparison & Reconciled Lead)'}
             </p>
             <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -489,6 +494,15 @@ export default function App() {
             >
               5. S3 Reco
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMenu === 'cxms_rezo'}
+              className={`tab-btn ${activeMenu === 'cxms_rezo' ? 'active' : ''}`}
+              onClick={() => setActiveMenu('cxms_rezo')}
+            >
+              6. CXMS vs Rezo
+            </button>
           </div>
           {activeMenu === 'sqs_rezo' && (sqsReady || rezoReady) && (
             <button type="button" className="btn btn-ghost" onClick={handleReset}>
@@ -507,6 +521,8 @@ export default function App() {
         <Daily8PmView />
       ) : activeMenu === 's3_reco' ? (
         <S3RecoView />
+      ) : activeMenu === 'cxms_rezo' ? (
+        <CxmsRezoView />
       ) : (
         <>
 

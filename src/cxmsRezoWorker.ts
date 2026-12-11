@@ -1,0 +1,669 @@
+import * as XLSX from 'xlsx';
+
+export interface CxmsRezoFileMeta {
+  id: string;
+  fileName: string;
+  rowCount: number;
+  colCount: number;
+}
+
+export interface CxmsRezoIssueRow {
+  rowNumber: number;
+  uniqueKey: string;
+  status: string;
+  duplicateStatus: string;
+  psfLeadId: string;
+  customerName: string;
+  vin: string;
+  cxmsPsf: string;
+  rezoPsf: string;
+  diffPsf: boolean | null;
+  cxmsNps: string;
+  rezoNps: string;
+  diffNps: boolean | null;
+  cxmsPsfSrc: string;
+  rezoPsfSrc: string;
+  diffPsfSrc: boolean | null;
+  cxmsNpsSrc: string;
+  rezoNpsSrc: string;
+  diffNpsSrc: boolean | null;
+  allDiff: string;
+}
+
+export interface CxmsRezoResult {
+  cxmsFileName: string;
+  rezoFileName: string;
+  totalCxmsRows: number;
+  totalRezoRows: number;
+  inRezoCount: number;
+  notInRezoCount: number;
+  duplicateInCxmsCount: number;
+  duplicateUniqueKeysCount: number;
+  duplicateTrueCount: number;
+  duplicateFalseCount: number;
+  allTrueCount: number;
+  mismatchRowsCount: number;
+  psfFalseCount: number;
+  npsFalseCount: number;
+  psfSrcFalseCount: number;
+  npsSrcFalseCount: number;
+  issueRows: CxmsRezoIssueRow[];
+}
+
+const storedSheets = new Map<string, XLSX.WorkSheet>();
+
+function getCellRaw(ws: XLSX.WorkSheet, r: number, c: number): string | number | boolean | null {
+  const cell = ws[XLSX.utils.encode_cell({ r, c })];
+  if (!cell || cell.v === undefined || cell.v === null || cell.v === '') return null;
+  return cell.v as string | number | boolean;
+}
+
+function getCellDisplay(ws: XLSX.WorkSheet, r: number, c: number): string {
+  const cell = ws[XLSX.utils.encode_cell({ r, c })];
+  if (!cell || cell.v === undefined || cell.v === null || cell.v === '') return '';
+  if (cell.w !== undefined && cell.w !== null && String(cell.w).trim() !== '') {
+    return String(cell.w).trim();
+  }
+  return String(cell.v).trim();
+}
+
+function getSheetDimensionsFast(ws: XLSX.WorkSheet): { lastRow: number; lastCol: number } {
+  if (!ws['!ref']) return { lastRow: 0, lastCol: 0 };
+  const range = XLSX.utils.decode_range(ws['!ref']);
+
+  let maxHeaderCol = 0;
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const cell = ws[XLSX.utils.encode_cell({ r: 0, c })];
+    if (cell && cell.v !== undefined && cell.v !== null && cell.v !== '') {
+      maxHeaderCol = c + 1;
+    }
+  }
+
+  let lastRow = range.e.r + 1;
+  while (lastRow > 1) {
+    let hasAny = false;
+    for (let c = 0; c < Math.min(10, maxHeaderCol || range.e.c + 1); c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r: lastRow - 1, c })];
+      if (cell && cell.v !== undefined && cell.v !== null && cell.v !== '') {
+        hasAny = true;
+        break;
+      }
+    }
+    if (hasAny) break;
+    lastRow -= 1;
+  }
+
+  return {
+    lastRow,
+    lastCol: maxHeaderCol > 0 ? maxHeaderCol : range.e.c + 1,
+  };
+}
+
+function buildHeaderMap(ws: XLSX.WorkSheet, lastCol: number): Map<string, number> {
+  const map = new Map<string, number>();
+  for (let c = 0; c < lastCol; c++) {
+    const h = getCellDisplay(ws, 0, c).toLowerCase().replace(/\s+/g, ' ').trim();
+    if (h && !map.has(h)) map.set(h, c);
+  }
+  return map;
+}
+
+function colIdx(map: Map<string, number>, names: string[], fallback: number): number {
+  for (const name of names) {
+    const idx = map.get(name.toLowerCase());
+    if (idx !== undefined) return idx;
+  }
+  return fallback;
+}
+
+function normalizeBlankToNull(val: string | number | boolean | null): string | number | boolean {
+  if (val === null || val === undefined) return 'null';
+  if (typeof val === 'string' && val.trim() === '') return 'null';
+  return val;
+}
+
+function fixBadNps(val: string | number | boolean, displayText = ''): string | number | boolean {
+  if (typeof val === 'number') {
+    const intPart = Math.floor(val);
+    if (intPart === 46241 || intPart === 37080) return 7;
+  }
+  const s = String(val).trim();
+  const d = displayText.trim();
+  const num = Number(s);
+  if (s !== '' && !Number.isNaN(num)) {
+    const intPart = Math.floor(num);
+    if (intPart === 46241 || intPart === 37080) return 7;
+  }
+  if (/^(0?7[-\s/]?aug|aug[-\s/]?0?7)/i.test(s) || /^(0?7[-\s/]?aug|aug[-\s/]?0?7)/i.test(d)) {
+    return 7;
+  }
+  return val;
+}
+
+function excelEqual(a: string | number | boolean, b: string | number | boolean): boolean {
+  if (typeof a === 'string' && typeof b === 'string') {
+    return a.trim().toLowerCase() === b.trim().toLowerCase();
+  }
+  if (typeof a === 'number' || typeof b === 'number') {
+    const na = Number(a);
+    const nb = Number(b);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && String(a).trim() !== '' && String(b).trim() !== '') {
+      return na === nb;
+    }
+  }
+  return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+}
+
+function makeCell(val: string | number | boolean): XLSX.CellObject {
+  if (typeof val === 'number') return { t: 'n', v: val };
+  if (typeof val === 'boolean') return { t: 'b', v: val };
+  return { t: 's', v: val };
+}
+
+function naCell(): XLSX.CellObject {
+  return { t: 'e', v: 0x2a, w: '#N/A' };
+}
+
+function boolStr(b: boolean): string {
+  return b ? 'TRUE' : 'FALSE';
+}
+
+interface ProcessedRow {
+  r: number;
+  uniqueKey: string;
+  uniqueLower: string;
+  contactPrefix: string;
+  status: string;
+  duplicateStatus: string;
+  inRezo: boolean;
+  cxmsPsf: string | number | boolean;
+  cxmsNps: string | number | boolean;
+  cxmsPsfSrc: string | number | boolean;
+  cxmsNpsSrc: string | number | boolean;
+  rezoPsf: string | number | boolean;
+  rezoNps: string | number | boolean;
+  rezoPsfSrc: string | number | boolean;
+  rezoNpsSrc: string | number | boolean;
+  diffPsf: boolean | null;
+  diffNps: boolean | null;
+  diffPsfSrc: boolean | null;
+  diffNpsSrc: boolean | null;
+  allDiff: string | null;
+}
+
+function computeCxmsRezo(cxmsId: string, rezoId: string, reqId: number) {
+  const wsC = storedSheets.get(cxmsId);
+  const wsR = storedSheets.get(rezoId);
+  if (!wsC || !wsR) {
+    throw new Error('CXMS ya Rezo file memory mein nahi mili. Dobara upload karein.');
+  }
+
+  const dimC = getSheetDimensionsFast(wsC);
+  const dimR = getSheetDimensionsFast(wsR);
+  if (dimC.lastRow < 2 || dimR.lastRow < 2) {
+    throw new Error('CXMS ya Rezo file mein data rows nahi mili.');
+  }
+
+  self.postMessage({ reqId, type: 'progress', message: 'Indexing Rezo records...' });
+
+  const rHdr = buildHeaderMap(wsR, dimR.lastCol);
+  const rVinCol = colIdx(rHdr, ['vin number', 'vin'], 18);
+  const rInvCol = colIdx(rHdr, ['invoice_number', 'dms transaction no'], 6);
+  const rMobCol = colIdx(rHdr, ['called number', 'contact number'], 2);
+  const rPsfCol = colIdx(rHdr, ['rating', 'psf rating'], 26);
+  const rNpsCol = colIdx(rHdr, ['nps'], 27);
+  const rPsfSrcCol = colIdx(rHdr, ['rating source', 'psf rating source'], 34);
+  const rNpsSrcCol = colIdx(rHdr, ['nps source', 'nps rating source'], 35);
+
+  const rezoMap = new Map<
+    string,
+    {
+      psf: string | number | boolean;
+      nps: string | number | boolean;
+      psfSrc: string | number | boolean;
+      npsSrc: string | number | boolean;
+    }
+  >();
+
+  for (let r = 1; r < dimR.lastRow; r++) {
+    const vin = String(getCellRaw(wsR, r, rVinCol) ?? '').trim();
+    const inv = String(getCellRaw(wsR, r, rInvCol) ?? '').trim();
+    const mob = String(getCellRaw(wsR, r, rMobCol) ?? '').trim().slice(0, 3);
+    const keyLower = `${vin}${inv}${mob}`.toLowerCase();
+    if (!keyLower || rezoMap.has(keyLower)) continue;
+
+    const npsRaw = normalizeBlankToNull(getCellRaw(wsR, r, rNpsCol));
+    const npsTxt = getCellDisplay(wsR, r, rNpsCol);
+    rezoMap.set(keyLower, {
+      psf: normalizeBlankToNull(getCellRaw(wsR, r, rPsfCol)),
+      nps: fixBadNps(npsRaw, npsTxt),
+      psfSrc: normalizeBlankToNull(getCellRaw(wsR, r, rPsfSrcCol)),
+      npsSrc: normalizeBlankToNull(getCellRaw(wsR, r, rNpsSrcCol)),
+    });
+  }
+
+  self.postMessage({ reqId, type: 'progress', message: 'Matching CXMS rows & checking duplicates...' });
+
+  const cHdr = buildHeaderMap(wsC, dimC.lastCol);
+  const cLeadId = colIdx(cHdr, ['psf lead id'], 0);
+  const cCustName = colIdx(cHdr, ['customer name'], 1);
+  const cMidName = colIdx(cHdr, ['middle name'], 2);
+  const cLastName = colIdx(cHdr, ['last name'], 3);
+  const cDealer = colIdx(cHdr, ['dealer code'], 4);
+  const cInvDate = colIdx(cHdr, ['invoice date'], 5);
+  const cParent = colIdx(cHdr, ['parent group'], 6);
+  const cVin = colIdx(cHdr, ['vin'], 7);
+  const cContact = colIdx(cHdr, ['contact number'], 8);
+  const cCamp = colIdx(cHdr, ['campaign dps id'], 9);
+  const cRegion = colIdx(cHdr, ['region'], 10);
+  const cMiDate = colIdx(cHdr, ['mi insurance date'], 11);
+  const cDms = colIdx(cHdr, ['dms transaction no'], 12);
+  const cPsf = colIdx(cHdr, ['psf rating'], 13);
+  const cNps1 = colIdx(cHdr, ['nps rating (1st)'], 14);
+  const cNpsConf = colIdx(cHdr, ['nps rating (confirm)'], 15);
+  const cPsfSrc = colIdx(cHdr, ['psf rating source'], 16);
+  const cNpsSrc = colIdx(cHdr, ['nps rating source'], 17);
+  const cDupFlag = colIdx(cHdr, ['duplicate flag'], 18);
+  const cOverall = colIdx(cHdr, ['overall status'], 19);
+  const cChatBot = colIdx(cHdr, ['chatbot response'], 20);
+  const cRespSrc = colIdx(cHdr, ['response source'], 21);
+
+  const keyRowIndices = new Map<string, number[]>();
+  const rows: ProcessedRow[] = [];
+
+  for (let r = 1; r < dimC.lastRow; r++) {
+    const vin = String(getCellRaw(wsC, r, cVin) ?? '').trim();
+    const dms = String(getCellRaw(wsC, r, cDms) ?? '').trim();
+    const contact = String(getCellRaw(wsC, r, cContact) ?? '').trim();
+    const contactPrefix = contact.slice(0, 3);
+    const uniqueKey = `${vin}${dms}${contactPrefix}`;
+    const uniqueLower = uniqueKey.toLowerCase();
+
+    const list = keyRowIndices.get(uniqueLower);
+    if (list) list.push(rows.length);
+    else keyRowIndices.set(uniqueLower, [rows.length]);
+
+    const cxmsPsf = normalizeBlankToNull(getCellRaw(wsC, r, cPsf));
+    const npsConfRaw = getCellRaw(wsC, r, cNpsConf);
+    const npsConfTxt = getCellDisplay(wsC, r, cNpsConf);
+    const nps1Raw = getCellRaw(wsC, r, cNps1);
+    const nps1Txt = getCellDisplay(wsC, r, cNps1);
+    const useNps1 = npsConfRaw === null || npsConfTxt.toLowerCase() === 'null';
+    const chosenNps = normalizeBlankToNull(useNps1 ? nps1Raw : npsConfRaw);
+    const cxmsNps = fixBadNps(chosenNps, useNps1 ? nps1Txt : npsConfTxt);
+    const cxmsPsfSrc = normalizeBlankToNull(getCellRaw(wsC, r, cPsfSrc));
+    const cxmsNpsSrc = normalizeBlankToNull(getCellRaw(wsC, r, cNpsSrc));
+
+    const rezoHit = rezoMap.get(uniqueLower);
+    if (!rezoHit) {
+      rows.push({
+        r,
+        uniqueKey,
+        uniqueLower,
+        contactPrefix,
+        status: 'Not In Rezo',
+        duplicateStatus: '-',
+        inRezo: false,
+        cxmsPsf,
+        cxmsNps,
+        cxmsPsfSrc,
+        cxmsNpsSrc,
+        rezoPsf: 'null',
+        rezoNps: 'null',
+        rezoPsfSrc: 'null',
+        rezoNpsSrc: 'null',
+        diffPsf: null,
+        diffNps: null,
+        diffPsfSrc: null,
+        diffNpsSrc: null,
+        allDiff: null,
+      });
+    } else {
+      const diffPsf = excelEqual(cxmsPsf, rezoHit.psf);
+      const diffNps = excelEqual(cxmsNps, rezoHit.nps);
+      const diffPsfSrc = excelEqual(cxmsPsfSrc, rezoHit.psfSrc);
+      const diffNpsSrc = excelEqual(cxmsNpsSrc, rezoHit.npsSrc);
+      const allDiff = `${boolStr(diffPsf)}${boolStr(diffNps)}${boolStr(diffPsfSrc)}${boolStr(diffNpsSrc)}`;
+      rows.push({
+        r,
+        uniqueKey,
+        uniqueLower,
+        contactPrefix,
+        status: 'In Rezo',
+        duplicateStatus: '-',
+        inRezo: true,
+        cxmsPsf,
+        cxmsNps,
+        cxmsPsfSrc,
+        cxmsNpsSrc,
+        rezoPsf: rezoHit.psf,
+        rezoNps: rezoHit.nps,
+        rezoPsfSrc: rezoHit.psfSrc,
+        rezoNpsSrc: rezoHit.npsSrc,
+        diffPsf,
+        diffNps,
+        diffPsfSrc,
+        diffNpsSrc,
+        allDiff,
+      });
+    }
+  }
+
+  // Assign Duplicate In CXMS + Duplicate True/False Cases
+  const duplicateKeys: string[] = [];
+  for (const [, indices] of keyRowIndices.entries()) {
+    if (indices.length > 1) {
+      duplicateKeys.push(rows[indices[0]].uniqueKey);
+      // Pick the best row (last TRUETRUETRUETRUE row, or last row if none) as Duplicate True Cases
+      let trueIdx = -1;
+      for (const idx of indices) {
+        if (rows[idx].allDiff === 'TRUETRUETRUETRUE') {
+          trueIdx = idx;
+        }
+      }
+      for (const idx of indices) {
+        rows[idx].status = 'Duplicate In CXMS';
+        rows[idx].duplicateStatus = idx === trueIdx ? 'Duplicate True Cases' : 'Duplicate False Cases';
+      }
+    }
+  }
+
+  duplicateKeys.sort((a, b) => a.localeCompare(b));
+
+  return {
+    wsC,
+    dimC,
+    dimR,
+    rows,
+    duplicateKeys,
+    cols: {
+      cLeadId,
+      cCustName,
+      cMidName,
+      cLastName,
+      cDealer,
+      cInvDate,
+      cParent,
+      cVin,
+      cContact,
+      cCamp,
+      cRegion,
+      cMiDate,
+      cDms,
+      cNps1,
+      cNpsConf,
+      cDupFlag,
+      cOverall,
+      cChatBot,
+      cRespSrc,
+    },
+  };
+}
+
+self.onmessage = (e: MessageEvent) => {
+  const msg = e.data;
+  const reqId = msg.reqId;
+
+  try {
+    if (msg.type === 'clearFiles') {
+      storedSheets.clear();
+      self.postMessage({ reqId, type: 'result', data: true });
+      return;
+    }
+
+    if (msg.type === 'parseFile') {
+      const { id, fileName, buffer } = msg as {
+        id: string;
+        fileName: string;
+        buffer: ArrayBuffer;
+      };
+      const wb = XLSX.read(buffer, { type: 'array', cellNF: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      if (!ws) throw new Error(`${fileName} mein koi worksheet nahi mili.`);
+      storedSheets.set(id, ws);
+      const { lastRow, lastCol } = getSheetDimensionsFast(ws);
+      self.postMessage({
+        reqId,
+        type: 'result',
+        data: {
+          id,
+          fileName,
+          rowCount: Math.max(0, lastRow - 1),
+          colCount: lastCol,
+        } satisfies CxmsRezoFileMeta,
+      });
+      return;
+    }
+
+    if (msg.type === 'runReco') {
+      const { cxmsId, rezoId, cxmsFileName, rezoFileName } = msg;
+      const computed = computeCxmsRezo(cxmsId, rezoId, reqId);
+
+      let inRezoCount = 0;
+      let notInRezoCount = 0;
+      let duplicateInCxmsCount = 0;
+      let duplicateTrueCount = 0;
+      let duplicateFalseCount = 0;
+      let allTrueCount = 0;
+      let mismatchRowsCount = 0;
+      let psfFalseCount = 0;
+      let npsFalseCount = 0;
+      let psfSrcFalseCount = 0;
+      let npsSrcFalseCount = 0;
+
+      const issueRows: CxmsRezoIssueRow[] = [];
+      const { wsC, cols, rows, dimR, duplicateKeys } = computed;
+
+      for (const row of rows) {
+        if (row.status === 'In Rezo') inRezoCount += 1;
+        else if (row.status === 'Not In Rezo') notInRezoCount += 1;
+        else if (row.status === 'Duplicate In CXMS') {
+          duplicateInCxmsCount += 1;
+          if (row.duplicateStatus === 'Duplicate True Cases') duplicateTrueCount += 1;
+          else duplicateFalseCount += 1;
+        }
+
+        if (row.inRezo) {
+          if (row.allDiff === 'TRUETRUETRUETRUE') {
+            allTrueCount += 1;
+          } else {
+            mismatchRowsCount += 1;
+          }
+          if (!row.diffPsf) psfFalseCount += 1;
+          if (!row.diffNps) npsFalseCount += 1;
+          if (!row.diffPsfSrc) psfSrcFalseCount += 1;
+          if (!row.diffNpsSrc) npsSrcFalseCount += 1;
+        }
+
+        if (
+          row.status !== 'In Rezo' ||
+          row.allDiff !== 'TRUETRUETRUETRUE'
+        ) {
+          issueRows.push({
+            rowNumber: row.r + 1,
+            uniqueKey: row.uniqueKey,
+            status: row.status,
+            duplicateStatus: row.duplicateStatus,
+            psfLeadId: getCellDisplay(wsC, row.r, cols.cLeadId),
+            customerName: getCellDisplay(wsC, row.r, cols.cCustName),
+            vin: getCellDisplay(wsC, row.r, cols.cVin),
+            cxmsPsf: String(row.cxmsPsf),
+            rezoPsf: row.inRezo ? String(row.rezoPsf) : '#N/A',
+            diffPsf: row.diffPsf,
+            cxmsNps: String(row.cxmsNps),
+            rezoNps: row.inRezo ? String(row.rezoNps) : '#N/A',
+            diffNps: row.diffNps,
+            cxmsPsfSrc: String(row.cxmsPsfSrc),
+            rezoPsfSrc: row.inRezo ? String(row.rezoPsfSrc) : '#N/A',
+            diffPsfSrc: row.diffPsfSrc,
+            cxmsNpsSrc: String(row.cxmsNpsSrc),
+            rezoNpsSrc: row.inRezo ? String(row.rezoNpsSrc) : '#N/A',
+            diffNpsSrc: row.diffNpsSrc,
+            allDiff: row.allDiff ?? '#N/A',
+          });
+        }
+      }
+
+      self.postMessage({
+        reqId,
+        type: 'result',
+        data: {
+          cxmsFileName,
+          rezoFileName,
+          totalCxmsRows: rows.length,
+          totalRezoRows: dimR.lastRow - 1,
+          inRezoCount,
+          notInRezoCount,
+          duplicateInCxmsCount,
+          duplicateUniqueKeysCount: duplicateKeys.length,
+          duplicateTrueCount,
+          duplicateFalseCount,
+          allTrueCount,
+          mismatchRowsCount,
+          psfFalseCount,
+          npsFalseCount,
+          psfSrcFalseCount,
+          npsSrcFalseCount,
+          issueRows,
+        } satisfies CxmsRezoResult,
+      });
+      return;
+    }
+
+    if (msg.type === 'exportWorkbook') {
+      const { cxmsId, rezoId } = msg;
+      const computed = computeCxmsRezo(cxmsId, rezoId, reqId);
+      const { wsC, cols, rows, duplicateKeys } = computed;
+
+      self.postMessage({ reqId, type: 'progress', message: 'Building Main reco & Duplicate case sheets...' });
+
+      const outWs: XLSX.WorkSheet = {};
+      const headers = [
+        'Unique',
+        'Status',
+        'Duplicate Status',
+        'PSF Lead ID',
+        'Customer Name',
+        'Middle Name',
+        'Last Name',
+        'Dealer Code',
+        'Invoice Date',
+        'Parent Group',
+        'VIN',
+        'Contact Number',
+        'Contact Number',
+        'Campaign DPS ID',
+        'Region',
+        'MI Insurance Date',
+        'DMS Transaction No',
+        'NPS Rating (1st)',
+        'NPS Rating (Confirm)',
+        'Duplicate Flag',
+        'Overall Status',
+        'ChatBot Response',
+        'Response Source',
+        'psf_rating CXMS',
+        'NPS CXMS',
+        'psf_rating_source CXMS',
+        'nps_rating_source CXMS',
+        'psf_rating Rezo',
+        'NPS Rezo',
+        'psf_rating_source Rezo',
+        'nps_rating_source Rezo',
+        'Difference',
+        'Difference',
+        'Difference',
+        'Difference',
+        'All Difference',
+      ];
+      for (let c = 0; c < headers.length; c++) {
+        outWs[XLSX.utils.encode_cell({ r: 0, c })] = makeCell(headers[c]);
+      }
+
+      const copyOrig = (outR: number, outC: number, srcR: number, srcC: number) => {
+        const cell = wsC[XLSX.utils.encode_cell({ r: srcR, c: srcC })];
+        if (cell) outWs[XLSX.utils.encode_cell({ r: outR, c: outC })] = { ...cell };
+      };
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const outR = i + 1;
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 0 })] = makeCell(row.uniqueKey);
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 1 })] = makeCell(row.status);
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 2 })] = makeCell(row.duplicateStatus);
+        copyOrig(outR, 3, row.r, cols.cLeadId);
+        copyOrig(outR, 4, row.r, cols.cCustName);
+        copyOrig(outR, 5, row.r, cols.cMidName);
+        copyOrig(outR, 6, row.r, cols.cLastName);
+        copyOrig(outR, 7, row.r, cols.cDealer);
+        copyOrig(outR, 8, row.r, cols.cInvDate);
+        copyOrig(outR, 9, row.r, cols.cParent);
+        copyOrig(outR, 10, row.r, cols.cVin);
+        copyOrig(outR, 11, row.r, cols.cContact);
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 12 })] = makeCell(row.contactPrefix);
+        copyOrig(outR, 13, row.r, cols.cCamp);
+        copyOrig(outR, 14, row.r, cols.cRegion);
+        copyOrig(outR, 15, row.r, cols.cMiDate);
+        copyOrig(outR, 16, row.r, cols.cDms);
+        copyOrig(outR, 17, row.r, cols.cNps1);
+        copyOrig(outR, 18, row.r, cols.cNpsConf);
+        copyOrig(outR, 19, row.r, cols.cDupFlag);
+        copyOrig(outR, 20, row.r, cols.cOverall);
+        copyOrig(outR, 21, row.r, cols.cChatBot);
+        copyOrig(outR, 22, row.r, cols.cRespSrc);
+
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 23 })] = makeCell(row.cxmsPsf);
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 24 })] = makeCell(row.cxmsNps);
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 25 })] = makeCell(row.cxmsPsfSrc);
+        outWs[XLSX.utils.encode_cell({ r: outR, c: 26 })] = makeCell(row.cxmsNpsSrc);
+
+        if (!row.inRezo) {
+          for (let c = 27; c <= 35; c++) {
+            outWs[XLSX.utils.encode_cell({ r: outR, c })] = naCell();
+          }
+        } else {
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 27 })] = makeCell(row.rezoPsf);
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 28 })] = makeCell(row.rezoNps);
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 29 })] = makeCell(row.rezoPsfSrc);
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 30 })] = makeCell(row.rezoNpsSrc);
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 31 })] = makeCell(Boolean(row.diffPsf));
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 32 })] = makeCell(Boolean(row.diffNps));
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 33 })] = makeCell(Boolean(row.diffPsfSrc));
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 34 })] = makeCell(Boolean(row.diffNpsSrc));
+          outWs[XLSX.utils.encode_cell({ r: outR, c: 35 })] = makeCell(row.allDiff ?? '');
+        }
+      }
+
+      outWs['!ref'] = XLSX.utils.encode_range({
+        s: { r: 0, c: 0 },
+        e: { r: rows.length, c: 35 },
+      });
+
+      const dupWs: XLSX.WorkSheet = {};
+      for (let i = 0; i < duplicateKeys.length; i++) {
+        dupWs[XLSX.utils.encode_cell({ r: i, c: 0 })] = makeCell(duplicateKeys[i]);
+      }
+      dupWs['!ref'] = XLSX.utils.encode_range({
+        s: { r: 0, c: 0 },
+        e: { r: Math.max(0, duplicateKeys.length - 1), c: 0 },
+      });
+
+      const outWb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(outWb, outWs, 'Main reco');
+      XLSX.utils.book_append_sheet(outWb, dupWs, 'Duplicate case');
+
+      const bytes = XLSX.write(outWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      self.postMessage(
+        { reqId, type: 'result', data: bytes },
+        { transfer: [bytes] } as unknown as WindowPostMessageOptions
+      );
+      return;
+    }
+  } catch (err) {
+    self.postMessage({
+      reqId,
+      type: 'error',
+      error: err instanceof Error ? err.message : 'CXMS vs Rezo processing failed.',
+    });
+  }
+};
