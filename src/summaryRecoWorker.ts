@@ -97,10 +97,25 @@ self.onmessage = (e: MessageEvent) => {
         buffer: ArrayBuffer;
       };
       const wb = XLSX.read(buffer, { type: 'array', cellNF: true });
-      const targetSheet =
-        wb.SheetNames.find((s) => s.toLowerCase() === 'main reco') ??
-        wb.SheetNames.find((s) => s.toLowerCase() !== 'pivot status' && s.toLowerCase() !== 'duplicate case') ??
-        wb.SheetNames[0];
+
+      let targetSheet = wb.SheetNames[0];
+      let bestScore = -1;
+      let bestRows = -1;
+      for (const sName of wb.SheetNames) {
+        const candidate = wb.Sheets[sName];
+        if (!candidate || !candidate['!ref']) continue;
+        const dim = getSheetDimensionsFast(candidate);
+        const hMap = buildHeaderMap(candidate, dim.lastCol);
+        const hasPivot = hMap.has('pivot status');
+        const hasStatus = hMap.has('status');
+        const hasAllDiff = hMap.has('all difference') || dim.lastCol >= 36;
+        const score = (hasPivot ? 4 : 0) + (hasStatus ? 2 : 0) + (hasAllDiff ? 1 : 0);
+        if (score > bestScore || (score === bestScore && dim.lastRow > bestRows)) {
+          bestScore = score;
+          bestRows = dim.lastRow;
+          targetSheet = sName;
+        }
+      }
 
       const ws = wb.Sheets[targetSheet];
       if (!ws) throw new Error(`${fileName} mein koi valid worksheet nahi mili.`);
@@ -142,7 +157,7 @@ self.onmessage = (e: MessageEvent) => {
       const idxDupStatus = hdrs.get('duplicate status') ?? 2;
       const idxAllDiff = hdrs.get('all difference') ?? 35;
 
-      if (idxPivot === undefined && !hdrs.has('status') && !hdrs.has('all difference')) {
+      if (idxPivot === undefined && !hdrs.has('status') && !hdrs.has('all difference') && lastCol < 36) {
         throw new Error(
           "Sheet mein 'Pivot Status' ya 'Status' / 'All Difference' columns nahi mile."
         );
@@ -158,10 +173,8 @@ self.onmessage = (e: MessageEvent) => {
         const dupVal = getCellDisplay(ws, r, idxDupStatus);
         const allDiffVal = getCellDisplay(ws, r, idxAllDiff);
 
-        let pivotVal = '';
-        if (idxPivot !== undefined) {
-          pivotVal = getCellDisplay(ws, r, idxPivot) || '(Blank)';
-        } else {
+        let pivotVal = idxPivot !== undefined ? getCellDisplay(ws, r, idxPivot) : '';
+        if (!pivotVal) {
           if (statusVal.toLowerCase() === 'not in rezo') {
             pivotVal = 'Not In Rezo';
           } else if (dupVal.toLowerCase() === 'duplicate false cases') {
