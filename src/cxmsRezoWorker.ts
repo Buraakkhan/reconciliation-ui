@@ -363,16 +363,25 @@ function computeCxmsRezo(cxmsId: string, rezoId: string, reqId: number) {
   for (const [, indices] of keyRowIndices.entries()) {
     if (indices.length > 1) {
       duplicateKeys.push(rows[indices[0]].uniqueKey);
-      // Pick the best row (last TRUETRUETRUETRUE row, or last row if none) as Duplicate True Cases
-      let trueIdx = -1;
-      for (const idx of indices) {
-        if (rows[idx].allDiff === 'TRUETRUETRUETRUE') {
-          trueIdx = idx;
+      const nonNullIndices = indices.filter(
+        (idx) => String(rows[idx].cxmsPsf).toLowerCase() !== 'null'
+      );
+      if (nonNullIndices.length > 0) {
+        const trueSet = new Set(nonNullIndices);
+        for (const idx of indices) {
+          rows[idx].status = 'Duplicate In CXMS';
+          rows[idx].duplicateStatus = trueSet.has(idx)
+            ? 'Duplicate True Cases'
+            : 'Duplicate False Cases';
         }
-      }
-      for (const idx of indices) {
-        rows[idx].status = 'Duplicate In CXMS';
-        rows[idx].duplicateStatus = idx === trueIdx ? 'Duplicate True Cases' : 'Duplicate False Cases';
+      } else {
+        // All duplicate rows have null PSF rating: keep the last one as True, others False
+        const lastIdx = indices[indices.length - 1];
+        for (const idx of indices) {
+          rows[idx].status = 'Duplicate In CXMS';
+          rows[idx].duplicateStatus =
+            idx === lastIdx ? 'Duplicate True Cases' : 'Duplicate False Cases';
+        }
       }
     }
   }
