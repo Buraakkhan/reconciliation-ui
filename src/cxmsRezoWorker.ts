@@ -48,6 +48,8 @@ export interface CxmsRezoResult {
   psfSrcFalseCount: number;
   npsSrcFalseCount: number;
   filteredTotalCount: number;
+  rezoDuplicateMatches: number;
+  rezoAfterRemovingDup: number;
   allDiffSummary: Array<{ allDiff: string; count: number }>;
   issueRows: CxmsRezoIssueRow[];
 }
@@ -227,12 +229,16 @@ function computeCxmsRezo(cxmsId: string, rezoId: string, reqId: number) {
     }
   >();
 
+  const rezoKeyCounts = new Map<string, number>();
+
   for (let r = 1; r < dimR.lastRow; r++) {
     const vin = String(getCellRaw(wsR, r, rVinCol) ?? '').trim();
     const inv = String(getCellRaw(wsR, r, rInvCol) ?? '').trim();
     const mob = String(getCellRaw(wsR, r, rMobCol) ?? '').trim().slice(0, 3);
     const keyLower = `${vin}${inv}${mob}`.toLowerCase();
-    if (!keyLower || rezoMap.has(keyLower)) continue;
+    if (!keyLower) continue;
+    rezoKeyCounts.set(keyLower, (rezoKeyCounts.get(keyLower) ?? 0) + 1);
+    if (rezoMap.has(keyLower)) continue;
 
     const npsRaw = normalizeBlankToNull(getCellRaw(wsR, r, rNpsCol));
     const npsTxt = getCellDisplay(wsR, r, rNpsCol);
@@ -372,12 +378,18 @@ function computeCxmsRezo(cxmsId: string, rezoId: string, reqId: number) {
 
   duplicateKeys.sort((a, b) => a.localeCompare(b));
 
+  let rezoDuplicateMatches = 0;
+  for (const dk of duplicateKeys) {
+    rezoDuplicateMatches += rezoKeyCounts.get(dk.toLowerCase()) ?? 0;
+  }
+
   return {
     wsC,
     dimC,
     dimR,
     rows,
     duplicateKeys,
+    rezoDuplicateMatches,
     cols: {
       cLeadId,
       cCustName,
@@ -456,7 +468,7 @@ self.onmessage = (e: MessageEvent) => {
       const issueRows: CxmsRezoIssueRow[] = [];
       const allDiffMap = new Map<string, number>();
       let filteredTotalCount = 0;
-      const { wsC, cols, rows, dimR, duplicateKeys } = computed;
+      const { wsC, cols, rows, dimR, duplicateKeys, rezoDuplicateMatches } = computed;
 
       for (const row of rows) {
         if (row.status === 'In Rezo') inRezoCount += 1;
@@ -539,6 +551,8 @@ self.onmessage = (e: MessageEvent) => {
           psfSrcFalseCount,
           npsSrcFalseCount,
           filteredTotalCount,
+          rezoDuplicateMatches,
+          rezoAfterRemovingDup: Math.max(0, dimR.lastRow - 1 - rezoDuplicateMatches),
           allDiffSummary,
           issueRows,
         } satisfies CxmsRezoResult,
