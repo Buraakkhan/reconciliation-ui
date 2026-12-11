@@ -75,15 +75,11 @@ export default function SummaryRecoView() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Pivot Status');
 
     if (result.notMatchedDetails.length > 0) {
-      const nmRows = result.notMatchedDetails.map((d) => ({
-        Row: d.rowNumber,
-        Unique: d.uniqueKey,
-        Status: d.status,
-        'Duplicate Status': d.duplicateStatus,
-        'All Difference': d.allDifference,
-        'Pivot Status': d.pivotStatus,
-      }));
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(nmRows), 'Not Matched');
+      const aoa: (string | number)[][] = [
+        ['Row', ...result.headers],
+        ...result.notMatchedDetails.map((d) => [d.rowNumber, ...d.values]),
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Not Matched');
     }
 
     const now = new Date();
@@ -268,24 +264,20 @@ export default function SummaryRecoView() {
                   <thead>
                     <tr>
                       <th>Row</th>
-                      <th>Unique</th>
-                      <th>Status</th>
-                      <th>Duplicate Status</th>
-                      <th>All Difference</th>
-                      <th>Pivot Status</th>
+                      {result.headers.map((h, idx) => (
+                        <th key={`${idx}-${h}`}>{h}</th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
                     {result.notMatchedDetails.slice(0, 100).map((d) => (
-                      <tr key={`${d.rowNumber}-${d.uniqueKey}`}>
+                      <tr key={d.rowNumber}>
                         <td className="num">{d.rowNumber}</td>
-                        <td className="mono">{d.uniqueKey}</td>
-                        <td>{d.status}</td>
-                        <td>{d.duplicateStatus}</td>
-                        <td className="mono">{d.allDifference}</td>
-                        <td>
-                          <span className="pill fail">{d.pivotStatus}</span>
-                        </td>
+                        {d.values.map((val, idx) => (
+                          <td key={idx} className="mono" style={{ whiteSpace: 'nowrap' }}>
+                            {val}
+                          </td>
+                        ))}
                       </tr>
                     ))}
                   </tbody>

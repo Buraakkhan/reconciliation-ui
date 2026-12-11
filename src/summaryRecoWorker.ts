@@ -15,17 +15,14 @@ export interface PivotStatusRow {
 
 export interface SummaryNotMatchedRow {
   rowNumber: number;
-  uniqueKey: string;
-  status: string;
-  duplicateStatus: string;
-  allDifference: string;
-  pivotStatus: string;
+  values: string[];
 }
 
 export interface SummaryRecoResult {
   fileName: string;
   sheetName: string;
   grandTotal: number;
+  headers: string[];
   pivotRows: PivotStatusRow[];
   notMatchedDetails: SummaryNotMatchedRow[];
 }
@@ -136,8 +133,11 @@ self.onmessage = (e: MessageEvent) => {
       if (lastRow < 2) throw new Error('Sheet mein data rows nahi mili.');
 
       const hdrs = buildHeaderMap(ws, lastCol);
+      const headers: string[] = [];
+      for (let c = 0; c < lastCol; c++) {
+        headers.push(getCellDisplay(ws, 0, c) || XLSX.utils.encode_col(c));
+      }
       const idxPivot = hdrs.get('pivot status');
-      const idxUnique = hdrs.get('unique') ?? 0;
       const idxStatus = hdrs.get('status') ?? 1;
       const idxDupStatus = hdrs.get('duplicate status') ?? 2;
       const idxAllDiff = hdrs.get('all difference') ?? 35;
@@ -176,13 +176,13 @@ self.onmessage = (e: MessageEvent) => {
         counts.set(pivotVal, (counts.get(pivotVal) ?? 0) + 1);
 
         if (pivotVal.toLowerCase() === 'not matched') {
+          const values: string[] = [];
+          for (let c = 0; c < lastCol; c++) {
+            values.push(getCellDisplay(ws, r, c));
+          }
           notMatchedDetails.push({
             rowNumber: r + 1,
-            uniqueKey: getCellDisplay(ws, r, idxUnique),
-            status: statusVal,
-            duplicateStatus: dupVal,
-            allDifference: allDiffVal,
-            pivotStatus: pivotVal,
+            values,
           });
         }
       }
@@ -198,6 +198,7 @@ self.onmessage = (e: MessageEvent) => {
           fileName,
           sheetName,
           grandTotal,
+          headers,
           pivotRows,
           notMatchedDetails,
         } satisfies SummaryRecoResult,
