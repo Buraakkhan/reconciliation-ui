@@ -28,11 +28,13 @@ export interface CxmsRezoIssueRow {
   rezoNpsSrc: string;
   diffNpsSrc: boolean | null;
   allDiff: string;
+  excelValues: string[];
 }
 
 export interface CxmsRezoResult {
   cxmsFileName: string;
   rezoFileName: string;
+  excelHeaders: string[];
   totalCxmsRows: number;
   totalRezoRows: number;
   inRezoCount: number;
@@ -54,6 +56,45 @@ export interface CxmsRezoResult {
   allDiffSummary: Array<{ allDiff: string; count: number }>;
   issueRows: CxmsRezoIssueRow[];
 }
+
+const MAIN_RECO_HEADERS = [
+  'Unique',
+  'Status',
+  'Duplicate Status',
+  'PSF Lead ID',
+  'Customer Name',
+  'Middle Name',
+  'Last Name',
+  'Dealer Code',
+  'Invoice Date',
+  'Parent Group',
+  'VIN',
+  'Contact Number',
+  'Contact Number',
+  'Campaign DPS ID',
+  'Region',
+  'MI Insurance Date',
+  'DMS Transaction No',
+  'NPS Rating (1st)',
+  'NPS Rating (Confirm)',
+  'Duplicate Flag',
+  'Overall Status',
+  'ChatBot Response',
+  'Response Source',
+  'psf_rating CXMS',
+  'NPS CXMS',
+  'psf_rating_source CXMS',
+  'nps_rating_source CXMS',
+  'psf_rating Rezo',
+  'NPS Rezo',
+  'psf_rating_source Rezo',
+  'nps_rating_source Rezo',
+  'Difference',
+  'Difference',
+  'Difference',
+  'Difference',
+  'All Difference',
+];
 
 const storedSheets = new Map<string, XLSX.WorkSheet>();
 
@@ -519,6 +560,45 @@ self.onmessage = (e: MessageEvent) => {
         }
 
         if (passesUserFilter && row.allDiff !== 'TRUETRUETRUETRUE') {
+          const excelValues: string[] = [
+            row.uniqueKey,
+            row.status,
+            row.duplicateStatus,
+            getCellDisplay(wsC, row.r, cols.cLeadId),
+            getCellDisplay(wsC, row.r, cols.cCustName),
+            getCellDisplay(wsC, row.r, cols.cMidName),
+            getCellDisplay(wsC, row.r, cols.cLastName),
+            getCellDisplay(wsC, row.r, cols.cDealer),
+            getCellDisplay(wsC, row.r, cols.cInvDate),
+            getCellDisplay(wsC, row.r, cols.cParent),
+            getCellDisplay(wsC, row.r, cols.cVin),
+            getCellDisplay(wsC, row.r, cols.cContact),
+            row.contactPrefix,
+            getCellDisplay(wsC, row.r, cols.cCamp),
+            getCellDisplay(wsC, row.r, cols.cRegion),
+            getCellDisplay(wsC, row.r, cols.cMiDate),
+            getCellDisplay(wsC, row.r, cols.cDms),
+            getCellDisplay(wsC, row.r, cols.cNps1),
+            getCellDisplay(wsC, row.r, cols.cNpsConf),
+            getCellDisplay(wsC, row.r, cols.cDupFlag),
+            getCellDisplay(wsC, row.r, cols.cOverall),
+            getCellDisplay(wsC, row.r, cols.cChatBot),
+            getCellDisplay(wsC, row.r, cols.cRespSrc),
+            String(row.cxmsPsf),
+            String(row.cxmsNps),
+            String(row.cxmsPsfSrc),
+            String(row.cxmsNpsSrc),
+            row.inRezo ? String(row.rezoPsf) : '#N/A',
+            row.inRezo ? String(row.rezoNps) : '#N/A',
+            row.inRezo ? String(row.rezoPsfSrc) : '#N/A',
+            row.inRezo ? String(row.rezoNpsSrc) : '#N/A',
+            row.inRezo ? boolStr(Boolean(row.diffPsf)) : '#N/A',
+            row.inRezo ? boolStr(Boolean(row.diffNps)) : '#N/A',
+            row.inRezo ? boolStr(Boolean(row.diffPsfSrc)) : '#N/A',
+            row.inRezo ? boolStr(Boolean(row.diffNpsSrc)) : '#N/A',
+            row.allDiff ?? '#N/A',
+          ];
+
           issueRows.push({
             rowNumber: row.r + 1,
             uniqueKey: row.uniqueKey,
@@ -540,6 +620,7 @@ self.onmessage = (e: MessageEvent) => {
             rezoNpsSrc: row.inRezo ? String(row.rezoNpsSrc) : '#N/A',
             diffNpsSrc: row.diffNpsSrc,
             allDiff: row.allDiff ?? '#N/A',
+            excelValues,
           });
         }
       }
@@ -554,6 +635,7 @@ self.onmessage = (e: MessageEvent) => {
         data: {
           cxmsFileName,
           rezoFileName,
+          excelHeaders: MAIN_RECO_HEADERS,
           totalCxmsRows: rows.length,
           totalRezoRows: dimR.lastRow - 1,
           inRezoCount,

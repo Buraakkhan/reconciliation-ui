@@ -526,40 +526,22 @@ export default function CxmsRezoView() {
                     <thead>
                       <tr>
                         <th>Row</th>
-                        <th>Unique Key</th>
-                        <th>Status</th>
-                        <th>Duplicate Status</th>
-                        <th>PSF (CXMS / Rezo)</th>
-                        <th>NPS (CXMS / Rezo)</th>
-                        <th>PSF Src (CXMS / Rezo)</th>
-                        <th>NPS Src (CXMS / Rezo)</th>
-                        <th>All Difference</th>
+                        {result.excelHeaders.map((h, idx) => (
+                          <th key={`${idx}-${h}`} style={{ whiteSpace: 'nowrap' }}>
+                            {h}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
                       {pagedIssues.map((row) => (
                         <tr key={`${row.rowNumber}-${row.uniqueKey}`}>
                           <td className="num">{row.rowNumber}</td>
-                          <td className="mono">{row.uniqueKey}</td>
-                          <td>
-                            <span className={`pill ${row.status === 'In Rezo' ? 'pass' : 'fail'}`}>
-                              {row.status}
-                            </span>
-                          </td>
-                          <td>{row.duplicateStatus}</td>
-                          <td className="mono">
-                            {row.cxmsPsf} / {row.rezoPsf}
-                          </td>
-                          <td className="mono">
-                            {row.cxmsNps} / {row.rezoNps}
-                          </td>
-                          <td className="mono">
-                            {row.cxmsPsfSrc} / {row.rezoPsfSrc}
-                          </td>
-                          <td className="mono">
-                            {row.cxmsNpsSrc} / {row.rezoNpsSrc}
-                          </td>
-                          <td className="mono">{row.allDiff}</td>
+                          {row.excelValues.map((val, idx) => (
+                            <td key={idx} className="mono" style={{ whiteSpace: 'nowrap' }}>
+                              {val}
+                            </td>
+                          ))}
                         </tr>
                       ))}
                     </tbody>
