@@ -325,9 +325,7 @@ export default function CxmsRezoView() {
                 {result.mismatchRowsCount.toLocaleString()}
               </div>
               <div className="kpi-sub">
-                All TRUE: {result.allTrueCount.toLocaleString()} • Rezo (excl. Dup):{' '}
-                {result.rezoAfterRemovingDup.toLocaleString()} ({result.totalRezoRows.toLocaleString()} -{' '}
-                {result.rezoDuplicateMatches}) • CXMS (Filtered): {result.filteredTotalCount.toLocaleString()}
+                All TRUE: {result.allTrueCount.toLocaleString()} • In Rezo (CXMS): {result.inRezoCount.toLocaleString()} • In CXMS (Rezo): {result.rezoInCxmsCount.toLocaleString()}
               </div>
             </div>
           </div>

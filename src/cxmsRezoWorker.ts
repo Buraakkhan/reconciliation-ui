@@ -50,6 +50,7 @@ export interface CxmsRezoResult {
   filteredTotalCount: number;
   rezoDuplicateMatches: number;
   rezoAfterRemovingDup: number;
+  rezoInCxmsCount: number;
   allDiffSummary: Array<{ allDiff: string; count: number }>;
   issueRows: CxmsRezoIssueRow[];
 }
@@ -383,6 +384,13 @@ function computeCxmsRezo(cxmsId: string, rezoId: string, reqId: number) {
     rezoDuplicateMatches += rezoKeyCounts.get(dk.toLowerCase()) ?? 0;
   }
 
+  let rezoInCxmsCount = 0;
+  for (const [rKey, rCnt] of rezoKeyCounts.entries()) {
+    if (keyRowIndices.has(rKey)) {
+      rezoInCxmsCount += rCnt;
+    }
+  }
+
   return {
     wsC,
     dimC,
@@ -390,6 +398,7 @@ function computeCxmsRezo(cxmsId: string, rezoId: string, reqId: number) {
     rows,
     duplicateKeys,
     rezoDuplicateMatches,
+    rezoInCxmsCount,
     cols: {
       cLeadId,
       cCustName,
@@ -468,7 +477,7 @@ self.onmessage = (e: MessageEvent) => {
       const issueRows: CxmsRezoIssueRow[] = [];
       const allDiffMap = new Map<string, number>();
       let filteredTotalCount = 0;
-      const { wsC, cols, rows, dimR, duplicateKeys, rezoDuplicateMatches } = computed;
+      const { wsC, cols, rows, dimR, duplicateKeys, rezoDuplicateMatches, rezoInCxmsCount } = computed;
 
       for (const row of rows) {
         if (row.status === 'In Rezo') inRezoCount += 1;
@@ -553,6 +562,7 @@ self.onmessage = (e: MessageEvent) => {
           filteredTotalCount,
           rezoDuplicateMatches,
           rezoAfterRemovingDup: Math.max(0, dimR.lastRow - 1 - rezoDuplicateMatches),
+          rezoInCxmsCount,
           allDiffSummary,
           issueRows,
         } satisfies CxmsRezoResult,
