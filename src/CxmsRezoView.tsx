@@ -19,7 +19,7 @@ import {
   cxmsWorkerRunReco,
 } from './cxmsRezoClient';
 
-type IssueFilter = 'all' | 'mismatch' | 'not_in_rezo' | 'duplicate';
+type IssueFilter = string;
 
 const PAGE_SIZE = 50;
 
@@ -125,14 +125,7 @@ export default function CxmsRezoView() {
     if (!result) return [];
     const q = searchQuery.trim().toLowerCase();
     return result.issueRows.filter((row) => {
-      if (issueFilter === 'not_in_rezo' && row.status !== 'Not In Rezo') return false;
-      if (issueFilter === 'duplicate' && row.status !== 'Duplicate In CXMS') return false;
-      if (
-        issueFilter === 'mismatch' &&
-        (row.status === 'Not In Rezo' || row.allDiff === 'TRUETRUETRUETRUE')
-      ) {
-        return false;
-      }
+      if (issueFilter !== 'all' && row.allDiff !== issueFilter) return false;
       if (!q) return true;
       return (
         row.uniqueKey.toLowerCase().includes(q) ||
@@ -140,7 +133,8 @@ export default function CxmsRezoView() {
         row.psfLeadId.toLowerCase().includes(q) ||
         row.customerName.toLowerCase().includes(q) ||
         row.status.toLowerCase().includes(q) ||
-        row.duplicateStatus.toLowerCase().includes(q)
+        row.duplicateStatus.toLowerCase().includes(q) ||
+        row.allDiff.toLowerCase().includes(q)
       );
     });
   }, [result, issueFilter, searchQuery]);
@@ -421,8 +415,49 @@ export default function CxmsRezoView() {
           <div className="card">
             <div className="card-header">
               <div>
-                <h2>Mismatch, Not In Rezo &amp; Duplicate Rows ({filteredIssues.length.toLocaleString()})</h2>
-                <p>Sirf wahi rows jahan mismatch, Not In Rezo, ya Duplicate In CXMS hai</p>
+                <h2>All Difference Summary (Filtered)</h2>
+                <p>Status ≠ Not In Rezo aur Duplicate Status ≠ Duplicate False Cases hatane ke baad TRUE/FALSE counts</p>
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>All Difference</th>
+                    <th className="num">Count</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.allDiffSummary.map((item) => (
+                    <tr key={item.allDiff}>
+                      <td className="mono" style={{ fontWeight: 600 }}>
+                        <span
+                          className={`pill ${
+                            item.allDiff === 'TRUETRUETRUETRUE' ? 'pass' : 'fail'
+                          }`}
+                        >
+                          {item.allDiff}
+                        </span>
+                      </td>
+                      <td className="num" style={{ fontWeight: 600 }}>
+                        {item.count.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr style={{ background: '#f8fafc', fontWeight: 700 }}>
+                    <td>Grand Total (Filtered)</td>
+                    <td className="num">{result.filteredTotalCount.toLocaleString()}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h2>Filtered All Difference Details ({filteredIssues.length.toLocaleString()})</h2>
+                <p>Status ≠ Not In Rezo &amp; Duplicate Status ≠ Duplicate False Cases ke FALSE mismatch rows</p>
               </div>
               <div className="config-group">
                 <div style={{ position: 'relative' }}>
@@ -452,14 +487,15 @@ export default function CxmsRezoView() {
             </div>
 
             <div style={{ padding: '12px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {(
-                [
-                  { id: 'all', label: `All Issues (${result.issueRows.length})` },
-                  { id: 'mismatch', label: `Mismatches (${result.mismatchRowsCount})` },
-                  { id: 'not_in_rezo', label: `Not In Rezo (${result.notInRezoCount})` },
-                  { id: 'duplicate', label: `Duplicate In CXMS (${result.duplicateInCxmsCount})` },
-                ] as { id: IssueFilter; label: string }[]
-              ).map((chip) => (
+              {[
+                { id: 'all', label: `All Mismatches (${result.issueRows.length})` },
+                ...result.allDiffSummary
+                  .filter((item) => item.allDiff !== 'TRUETRUETRUETRUE')
+                  .map((item) => ({
+                    id: item.allDiff,
+                    label: `${item.allDiff} (${item.count})`,
+                  })),
+              ].map((chip) => (
                 <button
                   key={chip.id}
                   type="button"

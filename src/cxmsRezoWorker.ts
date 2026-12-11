@@ -47,6 +47,8 @@ export interface CxmsRezoResult {
   npsFalseCount: number;
   psfSrcFalseCount: number;
   npsSrcFalseCount: number;
+  filteredTotalCount: number;
+  allDiffSummary: Array<{ allDiff: string; count: number }>;
   issueRows: CxmsRezoIssueRow[];
 }
 
@@ -452,6 +454,8 @@ self.onmessage = (e: MessageEvent) => {
       let npsSrcFalseCount = 0;
 
       const issueRows: CxmsRezoIssueRow[] = [];
+      const allDiffMap = new Map<string, number>();
+      let filteredTotalCount = 0;
       const { wsC, cols, rows, dimR, duplicateKeys } = computed;
 
       for (const row of rows) {
@@ -475,10 +479,16 @@ self.onmessage = (e: MessageEvent) => {
           if (!row.diffNpsSrc) npsSrcFalseCount += 1;
         }
 
-        if (
-          row.status !== 'In Rezo' ||
-          row.allDiff !== 'TRUETRUETRUETRUE'
-        ) {
+        const passesUserFilter =
+          row.status !== 'Not In Rezo' && row.duplicateStatus !== 'Duplicate False Cases';
+
+        if (passesUserFilter) {
+          filteredTotalCount += 1;
+          const diffKey = row.allDiff ?? '#N/A';
+          allDiffMap.set(diffKey, (allDiffMap.get(diffKey) ?? 0) + 1);
+        }
+
+        if (passesUserFilter && row.allDiff !== 'TRUETRUETRUETRUE') {
           issueRows.push({
             rowNumber: row.r + 1,
             uniqueKey: row.uniqueKey,
@@ -504,6 +514,10 @@ self.onmessage = (e: MessageEvent) => {
         }
       }
 
+      const allDiffSummary = Array.from(allDiffMap.entries())
+        .map(([allDiff, count]) => ({ allDiff, count }))
+        .sort((a, b) => b.count - a.count);
+
       self.postMessage({
         reqId,
         type: 'result',
@@ -524,6 +538,8 @@ self.onmessage = (e: MessageEvent) => {
           npsFalseCount,
           psfSrcFalseCount,
           npsSrcFalseCount,
+          filteredTotalCount,
+          allDiffSummary,
           issueRows,
         } satisfies CxmsRezoResult,
       });
