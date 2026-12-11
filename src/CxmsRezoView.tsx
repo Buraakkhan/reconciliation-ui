@@ -325,7 +325,8 @@ export default function CxmsRezoView() {
                 {result.mismatchRowsCount.toLocaleString()}
               </div>
               <div className="kpi-sub">
-                All TRUE: {result.allTrueCount.toLocaleString()} • In Rezo (CXMS): {result.inRezoCount.toLocaleString()} • In CXMS (Rezo): {result.rezoInCxmsCount.toLocaleString()}
+                In Rezo (CXMS): {result.inRezoCount.toLocaleString()} • In CXMS (Rezo):{' '}
+                {Math.max(0, result.rezoInCxmsCount - result.rezoDuplicateMatches).toLocaleString()}
               </div>
             </div>
           </div>
