@@ -537,7 +537,7 @@ self.onmessage = (e: MessageEvent) => {
 
       self.postMessage({ reqId, type: 'progress', message: 'Building Main reco & Duplicate case sheets...' });
 
-      const outWs: XLSX.WorkSheet = {};
+      const outData: (XLSX.CellObject | undefined)[][] = [];
       const headers = [
         'Unique',
         'Status',
@@ -576,68 +576,70 @@ self.onmessage = (e: MessageEvent) => {
         'Difference',
         'All Difference',
       ];
-      for (let c = 0; c < headers.length; c++) {
-        outWs[XLSX.utils.encode_cell({ r: 0, c })] = makeCell(headers[c]);
-      }
+      outData.push(headers.map((h) => makeCell(h)));
 
-      const copyOrig = (outR: number, outC: number, srcR: number, srcC: number) => {
+      const getOrig = (srcR: number, srcC: number): XLSX.CellObject | undefined => {
         const cell = wsC[XLSX.utils.encode_cell({ r: srcR, c: srcC })];
-        if (cell) outWs[XLSX.utils.encode_cell({ r: outR, c: outC })] = { ...cell };
+        return cell ? { ...cell } : undefined;
       };
 
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        const outR = i + 1;
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 0 })] = makeCell(row.uniqueKey);
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 1 })] = makeCell(row.status);
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 2 })] = makeCell(row.duplicateStatus);
-        copyOrig(outR, 3, row.r, cols.cLeadId);
-        copyOrig(outR, 4, row.r, cols.cCustName);
-        copyOrig(outR, 5, row.r, cols.cMidName);
-        copyOrig(outR, 6, row.r, cols.cLastName);
-        copyOrig(outR, 7, row.r, cols.cDealer);
-        copyOrig(outR, 8, row.r, cols.cInvDate);
-        copyOrig(outR, 9, row.r, cols.cParent);
-        copyOrig(outR, 10, row.r, cols.cVin);
-        copyOrig(outR, 11, row.r, cols.cContact);
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 12 })] = makeCell(row.contactPrefix);
-        copyOrig(outR, 13, row.r, cols.cCamp);
-        copyOrig(outR, 14, row.r, cols.cRegion);
-        copyOrig(outR, 15, row.r, cols.cMiDate);
-        copyOrig(outR, 16, row.r, cols.cDms);
-        copyOrig(outR, 17, row.r, cols.cNps1);
-        copyOrig(outR, 18, row.r, cols.cNpsConf);
-        copyOrig(outR, 19, row.r, cols.cDupFlag);
-        copyOrig(outR, 20, row.r, cols.cOverall);
-        copyOrig(outR, 21, row.r, cols.cChatBot);
-        copyOrig(outR, 22, row.r, cols.cRespSrc);
+        const outRow: (XLSX.CellObject | undefined)[] = new Array(36);
+        outRow[0] = makeCell(row.uniqueKey);
+        outRow[1] = makeCell(row.status);
+        outRow[2] = makeCell(row.duplicateStatus);
+        outRow[3] = getOrig(row.r, cols.cLeadId);
+        outRow[4] = getOrig(row.r, cols.cCustName);
+        outRow[5] = getOrig(row.r, cols.cMidName);
+        outRow[6] = getOrig(row.r, cols.cLastName);
+        outRow[7] = getOrig(row.r, cols.cDealer);
+        outRow[8] = getOrig(row.r, cols.cInvDate);
+        outRow[9] = getOrig(row.r, cols.cParent);
+        outRow[10] = getOrig(row.r, cols.cVin);
+        outRow[11] = getOrig(row.r, cols.cContact);
+        outRow[12] = makeCell(row.contactPrefix);
+        outRow[13] = getOrig(row.r, cols.cCamp);
+        outRow[14] = getOrig(row.r, cols.cRegion);
+        outRow[15] = getOrig(row.r, cols.cMiDate);
+        outRow[16] = getOrig(row.r, cols.cDms);
+        outRow[17] = getOrig(row.r, cols.cNps1);
+        outRow[18] = getOrig(row.r, cols.cNpsConf);
+        outRow[19] = getOrig(row.r, cols.cDupFlag);
+        outRow[20] = getOrig(row.r, cols.cOverall);
+        outRow[21] = getOrig(row.r, cols.cChatBot);
+        outRow[22] = getOrig(row.r, cols.cRespSrc);
 
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 23 })] = makeCell(row.cxmsPsf);
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 24 })] = makeCell(row.cxmsNps);
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 25 })] = makeCell(row.cxmsPsfSrc);
-        outWs[XLSX.utils.encode_cell({ r: outR, c: 26 })] = makeCell(row.cxmsNpsSrc);
+        outRow[23] = makeCell(row.cxmsPsf);
+        outRow[24] = makeCell(row.cxmsNps);
+        outRow[25] = makeCell(row.cxmsPsfSrc);
+        outRow[26] = makeCell(row.cxmsNpsSrc);
 
         if (!row.inRezo) {
           for (let c = 27; c <= 35; c++) {
-            outWs[XLSX.utils.encode_cell({ r: outR, c })] = naCell();
+            outRow[c] = naCell();
           }
         } else {
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 27 })] = makeCell(row.rezoPsf);
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 28 })] = makeCell(row.rezoNps);
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 29 })] = makeCell(row.rezoPsfSrc);
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 30 })] = makeCell(row.rezoNpsSrc);
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 31 })] = makeCell(Boolean(row.diffPsf));
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 32 })] = makeCell(Boolean(row.diffNps));
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 33 })] = makeCell(Boolean(row.diffPsfSrc));
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 34 })] = makeCell(Boolean(row.diffNpsSrc));
-          outWs[XLSX.utils.encode_cell({ r: outR, c: 35 })] = makeCell(row.allDiff ?? '');
+          outRow[27] = makeCell(row.rezoPsf);
+          outRow[28] = makeCell(row.rezoNps);
+          outRow[29] = makeCell(row.rezoPsfSrc);
+          outRow[30] = makeCell(row.rezoNpsSrc);
+          outRow[31] = makeCell(Boolean(row.diffPsf));
+          outRow[32] = makeCell(Boolean(row.diffNps));
+          outRow[33] = makeCell(Boolean(row.diffPsfSrc));
+          outRow[34] = makeCell(Boolean(row.diffNpsSrc));
+          outRow[35] = makeCell(row.allDiff ?? '');
         }
+        outData.push(outRow);
       }
 
-      outWs['!ref'] = XLSX.utils.encode_range({
-        s: { r: 0, c: 0 },
-        e: { r: rows.length, c: 35 },
-      });
+      const outWs: XLSX.WorkSheet = {
+        '!data': outData,
+        '!ref': XLSX.utils.encode_range({
+          s: { r: 0, c: 0 },
+          e: { r: rows.length, c: 35 },
+        }),
+      };
 
       const dupWs: XLSX.WorkSheet = {};
       for (let i = 0; i < duplicateKeys.length; i++) {
@@ -652,7 +654,11 @@ self.onmessage = (e: MessageEvent) => {
       XLSX.utils.book_append_sheet(outWb, outWs, 'Main reco');
       XLSX.utils.book_append_sheet(outWb, dupWs, 'Duplicate case');
 
-      const bytes = XLSX.write(outWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      const bytes = XLSX.write(outWb, {
+        type: 'array',
+        bookType: 'xlsx',
+        compression: true,
+      }) as ArrayBuffer;
       self.postMessage(
         { reqId, type: 'result', data: bytes },
         { transfer: [bytes] } as unknown as WindowPostMessageOptions
