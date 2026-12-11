@@ -633,13 +633,7 @@ self.onmessage = (e: MessageEvent) => {
         outData.push(outRow);
       }
 
-      const outWs: XLSX.WorkSheet = {
-        '!data': outData,
-        '!ref': XLSX.utils.encode_range({
-          s: { r: 0, c: 0 },
-          e: { r: rows.length, c: 35 },
-        }),
-      };
+      const outWs = XLSX.utils.aoa_to_sheet(outData, { dense: true } as XLSX.AOA2SheetOpts);
 
       const dupWs: XLSX.WorkSheet = {};
       for (let i = 0; i < duplicateKeys.length; i++) {
